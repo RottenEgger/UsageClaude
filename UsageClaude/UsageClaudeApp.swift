@@ -5,9 +5,16 @@ struct UsageClaudeApp: App {
     @State private var viewModel = UsageViewModel()
     @Environment(\.openWindow) private var openWindow
 
+    init() {
+        // Intentionally empty — viewModel.start() is called from PopoverView's .task modifier
+    }
+
     var body: some Scene {
         MenuBarExtra {
             PopoverView(viewModel: viewModel, openSettings: { openWindow(id: "settings") })
+                .task {
+                    viewModel.start()
+                }
         } label: {
             MenuBarIcon(
                 percentage: viewModel.menuBarPercentage,
@@ -15,9 +22,6 @@ struct UsageClaudeApp: App {
             )
         }
         .menuBarExtraStyle(.window)
-        .onAppear {
-            viewModel.start()
-        }
 
         Window("UsageClaude Settings", id: "settings") {
             SettingsView(viewModel: viewModel)
