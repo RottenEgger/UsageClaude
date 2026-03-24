@@ -14,6 +14,11 @@ struct PopoverView: View {
                 noDataView
             }
             Divider().padding(.vertical, 8)
+            UsageChartView(
+                history: viewModel.usageHistory,
+                selectedQuota: viewModel.selectedQuota
+            )
+            Divider().padding(.vertical, 8)
             footerSection
         }
         .padding(16)
