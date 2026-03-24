@@ -1,0 +1,93 @@
+import SwiftUI
+
+struct PopoverView: View {
+    @Bindable var viewModel: UsageViewModel
+    var openSettings: () -> Void = {}
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            headerSection
+            Divider().padding(.vertical, 8)
+            if let limits = viewModel.rateLimits {
+                quotaSection(limits: limits)
+            } else {
+                noDataView
+            }
+            Divider().padding(.vertical, 8)
+            footerSection
+        }
+        .padding(16)
+        .frame(width: 420)
+    }
+
+    private var headerSection: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Claude Max Plan")
+                    .font(.system(size: 14, weight: .bold))
+                if let date = viewModel.lastUpdated {
+                    Text("Updated \(date, style: .relative) ago")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            Circle()
+                .fill(viewModel.isConnected ? .green : .red)
+                .frame(width: 8, height: 8)
+        }
+    }
+
+    private func quotaSection(limits: RateLimitsData) -> some View {
+        VStack(spacing: 12) {
+            ForEach(QuotaType.allCases, id: \.self) { type in
+                QuotaRowView(
+                    type: type,
+                    info: limits.quota(for: type),
+                    isSelected: viewModel.selectedQuota == type
+                )
+            }
+        }
+    }
+
+    private var noDataView: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle")
+                .font(.title2)
+                .foregroundStyle(.secondary)
+            Text("No data available")
+                .font(.system(size: 13, weight: .medium))
+            Text("Start Claude Code to see usage")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 20)
+    }
+
+    private var footerSection: some View {
+        HStack(spacing: 12) {
+            Button(action: openSettings) {
+                Label("Settings", systemImage: "gear")
+                    .font(.system(size: 11))
+            }
+            .buttonStyle(.plain)
+            Button(action: { viewModel.showCostPanel.toggle() }) {
+                Label("Calculate", systemImage: "dollarsign.circle")
+                    .font(.system(size: 11))
+            }
+            .buttonStyle(.plain)
+            Spacer()
+            Button(action: {
+                NSWorkspace.shared.open(URL(string: "https://claude.ai")!)
+            }) {
+                Label("Claude.ai", systemImage: "arrow.up.right")
+                    .font(.system(size: 11))
+            }
+            .buttonStyle(.plain)
+            Text("v1.0.0")
+                .font(.system(size: 10))
+                .foregroundStyle(.tertiary)
+        }
+    }
+}

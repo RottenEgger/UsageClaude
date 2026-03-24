@@ -2,13 +2,20 @@ import SwiftUI
 
 @main
 struct UsageClaudeApp: App {
+    @State private var viewModel = UsageViewModel()
+
     var body: some Scene {
         MenuBarExtra {
-            Text("UsageClaude — Loading...")
-                .padding()
+            PopoverView(viewModel: viewModel)
         } label: {
-            Text("--")
-                .font(.system(size: 12, weight: .medium, design: .monospaced))
+            MenuBarIcon(
+                percentage: viewModel.menuBarPercentage,
+                isDanger: viewModel.isDanger
+            )
+        }
+        .menuBarExtraStyle(.window)
+        .onAppear {
+            viewModel.start()
         }
     }
 }
