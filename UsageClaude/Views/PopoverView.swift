@@ -18,6 +18,15 @@ struct PopoverView: View {
                 history: viewModel.usageHistory,
                 selectedQuota: viewModel.selectedQuota
             )
+            if viewModel.showCostPanel {
+                Divider().padding(.vertical, 8)
+                CostPanelView(
+                    rateLimits: viewModel.rateLimits,
+                    tokenSummary: viewModel.tokenSummary,
+                    monthlyPrice: viewModel.monthlyPrice
+                )
+                .onAppear { viewModel.loadCostData() }
+            }
             Divider().padding(.vertical, 8)
             footerSection
         }

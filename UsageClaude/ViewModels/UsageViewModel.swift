@@ -9,12 +9,19 @@ final class UsageViewModel {
     var showCostPanel: Bool = false
     var selectedQuota: QuotaType
     var usageHistory: [DailyUsageSnapshot] = []
+    var tokenSummary: TokenUsageSummary?
 
     private var rateLimitService: RateLimitFileService?
     private var pollingTimer: Timer?
     private let refreshInterval: TimeInterval
     private var historyService = UsageHistoryService()
     private var notificationService = NotificationService()
+    private var tokenService = TokenUsageService()
+
+    var monthlyPrice: Double {
+        let stored = UserDefaults.standard.double(forKey: SettingsKeys.monthlyPrice)
+        return stored > 0 ? stored : AppConstants.defaultMonthlyPrice
+    }
 
     init() {
         let stored = UserDefaults.standard.string(forKey: SettingsKeys.selectedQuota)
@@ -73,6 +80,15 @@ final class UsageViewModel {
     func setSelectedQuota(_ type: QuotaType) {
         selectedQuota = type
         UserDefaults.standard.set(type.rawValue, forKey: SettingsKeys.selectedQuota)
+    }
+
+    func loadCostData() {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let summary = self?.tokenService.calculateUsageSummary()
+            DispatchQueue.main.async {
+                self?.tokenSummary = summary
+            }
+        }
     }
 
     static func todayString() -> String {
