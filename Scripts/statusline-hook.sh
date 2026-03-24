@@ -4,6 +4,7 @@
 
 INPUT=$(cat)
 OUTFILE="$HOME/.claude/usage-tracker/rate_limits.json"
+mkdir -p "$(dirname "$OUTFILE")"
 
 if ! command -v jq &>/dev/null; then
     echo "ClaudeUsage"
@@ -66,7 +67,7 @@ if [ -n "$CS_PCT" ]; then
     "resets_at_epoch": $CS_EPOCH
   },
   "all_models": {
-    "used_percentage": $ALL_PCT,
+    "used_percentage": ${ALL_PCT:-0},
     "resets_at": "$ALL_RESET_STR",
     "resets_at_epoch": $ALL_EPOCH
   },
