@@ -4,6 +4,8 @@ struct PopoverView: View {
     @Bindable var viewModel: UsageViewModel
     var openSettings: () -> Void = {}
 
+    @State private var chartQuota: QuotaType = .currentSession
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             headerSection
@@ -14,10 +16,7 @@ struct PopoverView: View {
                 noDataView
             }
             Divider().padding(.vertical, 8)
-            UsageChartView(
-                history: viewModel.usageHistory,
-                selectedQuota: viewModel.selectedQuota
-            )
+            chartSection
             if viewModel.showCostPanel {
                 Divider().padding(.vertical, 8)
                 CostPanelView(
@@ -46,6 +45,14 @@ struct PopoverView: View {
                 }
             }
             Spacer()
+            if !viewModel.isConnected {
+                Button(action: { viewModel.refresh() }) {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 11))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+            }
             Circle()
                 .fill(viewModel.isConnected ? .green : .red)
                 .frame(width: 8, height: 8)
@@ -64,6 +71,24 @@ struct PopoverView: View {
         }
     }
 
+    private var chartSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Picker("", selection: $chartQuota) {
+                ForEach(QuotaType.allCases, id: \.self) { type in
+                    Text(type.shortName).tag(type)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+
+            UsageChartView(
+                history: viewModel.usageHistory,
+                sessionHistory: viewModel.sessionHistory,
+                selectedQuota: chartQuota
+            )
+        }
+    }
+
     private var noDataView: some View {
         VStack(spacing: 8) {
             Image(systemName: "exclamationmark.triangle")
@@ -71,9 +96,16 @@ struct PopoverView: View {
                 .foregroundStyle(.secondary)
             Text("No data available")
                 .font(.system(size: 13, weight: .medium))
-            Text("Start Claude Code to see usage")
+            Text("Make sure Claude Desktop is running")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
+            if let err = viewModel.lastError {
+                Text(err)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.red.opacity(0.8))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 8)
+            }
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 20)
@@ -99,9 +131,12 @@ struct PopoverView: View {
                     .font(.system(size: 11))
             }
             .buttonStyle(.plain)
-            Text("v1.0.0")
-                .font(.system(size: 10))
-                .foregroundStyle(.tertiary)
+            Button(action: { NSApplication.shared.terminate(nil) }) {
+                Label("Quit", systemImage: "power")
+                    .font(.system(size: 11))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
         }
     }
 }

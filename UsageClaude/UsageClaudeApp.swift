@@ -11,10 +11,15 @@ struct UsageClaudeApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            PopoverView(viewModel: viewModel, openSettings: { openWindow(id: "settings") })
-                .task {
-                    viewModel.start()
+            PopoverView(viewModel: viewModel, openSettings: {
+                openWindow(id: "settings")
+                NSApp.activate(ignoringOtherApps: true)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                    NSApp.windows
+                        .first { $0.identifier?.rawValue == "settings" || $0.title.contains("Settings") }?
+                        .makeKeyAndOrderFront(nil)
                 }
+            })
         } label: {
             MenuBarIcon(
                 percentage: viewModel.menuBarPercentage,

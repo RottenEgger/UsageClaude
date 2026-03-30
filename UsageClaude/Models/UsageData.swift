@@ -20,6 +20,14 @@ enum QuotaType: String, CaseIterable, Codable {
         case .sonnetOnly: return "Weekly"
         }
     }
+
+    var shortName: String {
+        switch self {
+        case .currentSession: return "Session"
+        case .allModels: return "All Models"
+        case .sonnetOnly: return "Sonnet"
+        }
+    }
 }
 
 struct QuotaInfo: Codable, Equatable {
@@ -64,6 +72,18 @@ struct RateLimitsData: Codable, Equatable {
         guard let ts = updatedAt, ts > 0 else { return nil }
         return Date(timeIntervalSince1970: ts)
     }
+}
+
+/// Bir 5-saatlik session'ın kaydı — o session içinde görülen en yüksek kullanım yüzdesi tutulur.
+struct SessionRecord: Codable, Identifiable {
+    /// Benzersiz kimlik = resetsAt epoch (her 5-saatlik pencere farklı)
+    let id: String
+    /// Bu session'ı ilk gördüğümüz an
+    let startedAt: Date
+    /// O session'da ulaşılan en yüksek yüzde
+    var peakUsage: Int
+    /// Session'ın biteceği zaman
+    let resetsAt: Date
 }
 
 struct DailyUsageSnapshot: Codable {

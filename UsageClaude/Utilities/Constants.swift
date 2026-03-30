@@ -5,6 +5,7 @@ enum AppConstants {
     static let claudeProjectsPath = "\(NSHomeDirectory())/.claude/projects"
     static let historyDirectoryPath = "\(NSHomeDirectory())/Library/Application Support/UsageClaude"
     static let historyFilePath = "\(historyDirectoryPath)/usage_history.json"
+    static let sessionHistoryPath = "\(historyDirectoryPath)/sessions.json"
     static let defaultRefreshInterval: TimeInterval = 300
     static let warningThreshold: Int = 80
     static let criticalThreshold: Int = 95

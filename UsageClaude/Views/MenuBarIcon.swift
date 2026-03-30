@@ -10,8 +10,8 @@ struct MenuBarIcon: View {
             Circle()
                 .stroke(isDanger ? Color.red : Color.gray, lineWidth: 1.5)
                 .frame(width: size, height: size)
-            Text("\(percentage)")
-                .font(.system(size: 9, weight: .bold, design: .monospaced))
+            Text("\(percentage)%")
+                .font(.system(size: 8, weight: .bold, design: .monospaced))
                 .foregroundColor(isDanger ? .red : .primary)
         }
     }

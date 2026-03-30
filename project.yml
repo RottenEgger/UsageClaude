@@ -15,6 +15,9 @@ targets:
     platform: macOS
     sources:
       - UsageClaude
+    settings:
+      OTHER_LDFLAGS:
+        - "-lsqlite3"
     info:
       path: UsageClaude/Info.plist
       properties:
