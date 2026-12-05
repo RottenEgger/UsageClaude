@@ -5,19 +5,17 @@ struct SettingsView: View {
     @Bindable var viewModel: UsageViewModel
     @Environment(\.dismiss) private var dismiss
 
-    @AppStorage(SettingsKeys.monthlyPrice) private var monthlyPrice: Double = AppConstants.defaultMonthlyPrice
     @AppStorage(SettingsKeys.alertsEnabled) private var alertsEnabled: Bool = true
     @AppStorage(SettingsKeys.warningThreshold) private var warningThreshold: Int = AppConstants.warningThreshold
     @AppStorage(SettingsKeys.criticalThreshold) private var criticalThreshold: Int = AppConstants.criticalThreshold
     @AppStorage(SettingsKeys.refreshInterval) private var refreshInterval: Double = AppConstants.defaultRefreshInterval
     @State private var launchAtLogin: Bool = false
-    @State private var priceText: String = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Title bar
             HStack {
-                Text("Settings")
+                Text("Ayarlar")
                     .font(.system(size: 16, weight: .semibold))
                 Spacer()
                 Button(action: { dismiss() }) {
@@ -29,56 +27,43 @@ struct SettingsView: View {
             }
             .padding(.bottom, 20)
 
-            // MENU BAR section
-            sectionHeader("MENU BAR")
+            // MENÜ ÇUBUĞU
+            sectionHeader("MENÜ ÇUBUĞU")
             card {
-                settingsRow(label: "Display quota") {
-                    Picker("", selection: $viewModel.selectedQuota) {
-                        ForEach(QuotaType.allCases, id: \.self) { type in
-                            Text(type.displayName).tag(type)
+                settingsRow(label: "Sayı neyi göstersin") {
+                    Picker("", selection: Binding(
+                        get: { viewModel.menuBarSelection },
+                        set: { viewModel.setMenuBarSelection($0) }
+                    )) {
+                        Text("Otomatik").tag(autoMenuBarLimit)
+                        ForEach(menuBarOptions, id: \.id) { option in
+                            Text(option.title).tag(option.id)
                         }
                     }
                     .pickerStyle(.menu)
                     .labelsHidden()
-                    .frame(width: 140)
-                    .onChange(of: viewModel.selectedQuota) { _, newValue in
-                        viewModel.setSelectedQuota(newValue)
-                    }
+                    .frame(width: 180)
                 }
-            }
-            .padding(.bottom, 16)
-
-            // SUBSCRIPTION section
-            sectionHeader("SUBSCRIPTION")
-            card {
-                settingsRow(label: "Monthly price") {
-                    HStack(spacing: 4) {
-                        Text("$")
-                            .foregroundStyle(.secondary)
-                            .font(.system(size: 13))
-                        TextField("20", text: $priceText)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(width: 70)
-                            .multilineTextAlignment(.trailing)
-                            .onChange(of: priceText) { _, v in
-                                if let d = Double(v) { monthlyPrice = d }
-                            }
-                    }
-                }
+                Text("Otomatik: 5 saatlik oturum limiti varsa onu, yoksa haftalık kullanımı gösterir. Kutu her zaman haftalık kullanımdır.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 10)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.bottom, 16)
 
             // ALERTS section
-            sectionHeader("ALERTS")
+            sectionHeader("BİLDİRİMLER")
             card {
-                settingsRow(label: "Notifications") {
+                settingsRow(label: "Bildirimler") {
                     Toggle("", isOn: $alertsEnabled).labelsHidden()
                 }
                 if alertsEnabled {
                     Divider().padding(.horizontal, 12)
-                    settingsRow(label: "Warning at") {
+                    settingsRow(label: "Uyarı eşiği") {
                         HStack(spacing: 8) {
-                            Text("\(warningThreshold)%")
+                            Text("%\(warningThreshold)")
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(.orange)
                                 .frame(width: 36, alignment: .trailing)
@@ -87,9 +72,9 @@ struct SettingsView: View {
                         }
                     }
                     Divider().padding(.horizontal, 12)
-                    settingsRow(label: "Critical at") {
+                    settingsRow(label: "Kritik eşik") {
                         HStack(spacing: 8) {
-                            Text("\(criticalThreshold)%")
+                            Text("%\(criticalThreshold)")
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(.red)
                                 .frame(width: 36, alignment: .trailing)
@@ -102,20 +87,20 @@ struct SettingsView: View {
             .padding(.bottom, 16)
 
             // GENERAL section
-            sectionHeader("GENERAL")
+            sectionHeader("GENEL")
             card {
-                settingsRow(label: "Refresh interval") {
+                settingsRow(label: "Yenileme aralığı") {
                     Picker("", selection: $refreshInterval) {
-                        Text("1 min").tag(60.0)
-                        Text("5 min").tag(300.0)
-                        Text("10 min").tag(600.0)
+                        ForEach(AppConstants.refreshIntervals, id: \.self) { seconds in
+                            Text(seconds < 60 ? "\(Int(seconds)) sn" : "\(Int(seconds / 60)) dk").tag(seconds)
+                        }
                     }
                     .pickerStyle(.menu)
                     .labelsHidden()
                     .frame(width: 80)
                 }
                 Divider().padding(.horizontal, 12)
-                settingsRow(label: "Launch at login") {
+                settingsRow(label: "Girişte başlat") {
                     Toggle("", isOn: $launchAtLogin)
                         .labelsHidden()
                         .onChange(of: launchAtLogin) { _, newValue in
@@ -129,8 +114,18 @@ struct SettingsView: View {
         .fixedSize(horizontal: false, vertical: true)
         .onAppear {
             launchAtLogin = SMAppService.mainApp.status == .enabled
-            priceText = String(format: "%.0f", monthlyPrice)
         }
+    }
+
+    /// Seçilebilecek limitler: o an claude.ai'nin gönderdikleri. Seçili olan artık
+    /// gelmiyorsa da listede kalsın ki seçici boş görünmesin.
+    private var menuBarOptions: [(id: String, title: String)] {
+        var options = (viewModel.snapshot?.limits ?? []).map { (id: $0.id, title: $0.title) }
+        let selected = viewModel.menuBarSelection
+        if selected != autoMenuBarLimit, !options.contains(where: { $0.id == selected }) {
+            options.append((id: selected, title: "\(selected) (şu an veri yok)"))
+        }
+        return options
     }
 
     // MARK: - Helpers
@@ -169,7 +164,7 @@ struct SettingsView: View {
             if enabled { try SMAppService.mainApp.register() }
             else { try SMAppService.mainApp.unregister() }
         } catch {
-            print("Launch at login error: \(error)")
+            print("Girişte başlatma ayarlanamadı: \(error)")
         }
     }
 }

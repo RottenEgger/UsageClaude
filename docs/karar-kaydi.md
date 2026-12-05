@@ -16,7 +16,15 @@ En yeni kayıt en üstte.
     doğrulanmalı; oturum anahtarı düz dosyada (Keychain'e taşınabilir).
   - Düzeltme (Opus): statusline betiği ölü değil, Claude Code'un alt satırını çiziyor; kurulu
     olanına dokunulmaz, yalnız uygulamadaki kullanılmayan dosya izleyici kalkar.
-- **Barış'ın kararı:** "Önce" listesine başla.
+- **Barış'ın kararı:** "Önce" listesine başla. Sonra ek olarak: eski geçmiş taşınsın (Fable
+  "taşıma" demişti, Barış istedi), tempo göstergesi ve Keychain'e taşıma hemen yapılsın, 5 saatlik
+  oturum veri yokken de panelde "–" olarak görünsün.
+- **Sonradan öğrenilen (ilk sıfırdan farklı değerler, 2026-12-05 20:02):**
+  - Yüzde ölçeği 0–100 (seven_day.utilization 1.0 ↔ limits.percent 1). Claude'un ekranı tamsayı
+    alanı (yukarı yuvarlanmış) gösteriyor; ayrıştırıcı `percent`'i `percent_precise`'a tercih eder.
+  - `is_active` "kapalı" demek değil: Fable true, genel haftalık false çıktı; büyük ihtimalle o an
+    sınırlayan limit. Arayüzde soluklaştırma ve bildirim susturma kaldırıldı.
+  - `five_hour` kullanımdan sonra da null: bu planda (Claude ekranında "Ultra") 5 saatlik limit yok.
 
 ## 2026-12-05 — Menü çubuğu simgesi: renk ve haftalık kutu
 - **Soru:** Menü çubuğundaki yüzde renkli görünmüyor; haftalık kullanımı da uzaktan görülecek

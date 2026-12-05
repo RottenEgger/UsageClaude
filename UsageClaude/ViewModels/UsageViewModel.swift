@@ -1,182 +1,164 @@
 import SwiftUI
-import Combine
 
 @MainActor @Observable
 final class UsageViewModel {
-    var rateLimits: RateLimitsData?
-    var isConnected: Bool = false
-    var lastUpdated: Date?
-    var showCostPanel: Bool = false
-    var selectedQuota: QuotaType
-    var usageHistory: [DailyUsageSnapshot] = []
-    var sessionHistory: [SessionRecord] = []
-    var tokenSummary: TokenUsageSummary?
+    /// Bağlantının durumu. "Veri yok", "alınamadı" ve "%0" birbirinden ayrı tutulur.
+    enum FetchState: Equatable {
+        case loading
+        case ok
+        /// Ağ ya da çözme hatası; son başarılı veri (varsa) soluk gösterilir.
+        case failed(String)
+        /// 401/403: claude.ai oturumu geçersiz.
+        case sessionExpired
+    }
 
-    var lastError: String? = nil
+    private(set) var snapshot: UsageSnapshot?
+    private(set) var lastSuccess: Date?
+    private(set) var fetchState: FetchState = .loading
+    private(set) var weeklyHistory: [WeeklyHistoryEntry] = []
+    var menuBarSelection: String
 
     private var apiService: ClaudeAPIService?
     private var refreshTask: Task<Void, Never>?
     private var retryTask: Task<Void, Never>?
-    private let refreshInterval: TimeInterval
-    private var historyService = UsageHistoryService()
-    private var sessionHistoryService = SessionHistoryService()
-    private var notificationService = NotificationService()
-    private var tokenService = TokenUsageService()
+    private let historyService = UsageHistoryService()
+    private let notificationService = NotificationService()
 
-    var monthlyPrice: Double {
-        let stored = UserDefaults.standard.double(forKey: SettingsKeys.monthlyPrice)
-        return stored > 0 ? stored : AppConstants.defaultMonthlyPrice
+    private var refreshInterval: TimeInterval {
+        let stored = UserDefaults.standard.double(forKey: SettingsKeys.refreshInterval)
+        return AppConstants.refreshIntervals.contains(stored) ? stored : AppConstants.defaultRefreshInterval
     }
 
     init() {
-        let stored = UserDefaults.standard.string(forKey: SettingsKeys.selectedQuota)
-        self.selectedQuota = QuotaType(rawValue: stored ?? "") ?? .currentSession
-        self.refreshInterval = UserDefaults.standard.double(forKey: SettingsKeys.refreshInterval).nonZero
-            ?? AppConstants.defaultRefreshInterval
+        menuBarSelection = UserDefaults.standard.string(forKey: SettingsKeys.menuBarLimit) ?? autoMenuBarLimit
         start()
     }
 
     func start() {
         notificationService.requestPermission()
         apiService = ClaudeAPIService()
-
-        // Initial fetch
+        if !UserDefaults.standard.bool(forKey: SettingsKeys.legacyHistoryImported) {
+            historyService.importLegacyHistory(from: AppConstants.legacyHistoryPath)
+            UserDefaults.standard.set(true, forKey: SettingsKeys.legacyHistoryImported)
+        }
+        weeklyHistory = historyService.last7Days()
         fetchFromAPI()
 
-        // Periodic refresh — Task-based loop, immune to RunLoop mode changes
         refreshTask?.cancel()
-        let interval = refreshInterval
         refreshTask = Task { [weak self] in
             while !Task.isCancelled {
+                let interval = self?.refreshInterval ?? AppConstants.defaultRefreshInterval
                 try? await Task.sleep(for: .seconds(interval))
                 guard let self, !Task.isCancelled else { return }
                 self.fetchFromAPI()
             }
         }
-
-        usageHistory = historyService.last7Days()
-        sessionHistory = sessionHistoryService.recentSessions()
-    }
-
-    func stop() {
-        refreshTask?.cancel()
-        refreshTask = nil
-        retryTask?.cancel()
-        retryTask = nil
     }
 
     func refresh() {
         fetchFromAPI()
     }
 
+    /// Panel açılınca çağrılır: veri birkaç saniyeden eskiyse hemen yeniler, böylece
+    /// paneli açtığında yenileme aralığını beklemen gerekmez.
+    func refreshIfStale() {
+        guard let lastSuccess, Date().timeIntervalSince(lastSuccess) < AppConstants.refreshOnOpenAfter else {
+            fetchFromAPI()
+            return
+        }
+    }
+
+    func setMenuBarSelection(_ id: String) {
+        menuBarSelection = id
+        UserDefaults.standard.set(id, forKey: SettingsKeys.menuBarLimit)
+    }
+
     private func fetchFromAPI() {
-        guard let api = apiService else {
-            isConnected = false
+        if apiService == nil { apiService = ClaudeAPIService() }
+        guard let service = apiService else {
+            fetchState = .failed("Claude masaüstü uygulamasının oturumu okunamadı.")
             return
         }
 
-        let service = api
         Task {
             do {
                 let data = try await service.fetchUsage()
-                self.rateLimits = data
-                self.isConnected = true
-                self.lastUpdated = Date()
+                self.snapshot = data
+                self.lastSuccess = Date()
+                self.fetchState = .ok
+                self.retryTask?.cancel()
+                self.retryTask = nil
 
-                let snapshot = DailyUsageSnapshot(
-                    date: Self.todayString(),
-                    currentSession: data.currentSession.usedPercentage,
-                    allModels: data.allModels.usedPercentage,
-                    sonnetOnly: data.sonnetOnly.usedPercentage
-                )
-                self.historyService.record(snapshot)
-                self.usageHistory = self.historyService.last7Days()
-
-                // Session geçmişi — her fetch'te current session kaydedilir
-                if let resetsAt = data.currentSession.resetDate {
-                    self.sessionHistoryService.record(
-                        percentage: data.currentSession.usedPercentage,
-                        resetsAt: resetsAt
-                    )
-                    self.sessionHistory = self.sessionHistoryService.recentSessions()
+                if let weekly = data.weeklyAll {
+                    self.historyService.record(percentage: weekly.percentage, on: Self.todayString())
+                    self.weeklyHistory = self.historyService.last7Days()
                 }
-
-                self.lastError = nil
-                self.notificationService.checkThresholds(for: data)
+                self.notificationService.check(data)
+            } catch ClaudeAPIService.APIError.httpError(let code) where code == 401 || code == 403 {
+                // Önbellek temizlendi; bir sonraki denemede güncel çerezden yeniden okunur.
+                self.apiService = nil
+                self.fetchState = .sessionExpired
+                self.startRetryLoopIfNeeded()
             } catch {
-                self.isConnected = false
-                self.lastError = error.localizedDescription
-
-                // 401/403 → oturum süresi dolmuş; cache temizlenmiş durumda, taze instance oluştur
-                if case ClaudeAPIService.APIError.httpError(let code) = error,
-                   code == 401 || code == 403 {
-                    self.apiService = ClaudeAPIService()
-                }
-
-                let noData = self.rateLimits == nil
-                let noRetry = self.retryTask == nil || self.retryTask!.isCancelled
-                if noData && noRetry {
-                    self.startRetryLoop()
-                }
+                self.fetchState = .failed(Self.describe(error))
+                self.startRetryLoopIfNeeded()
             }
         }
     }
 
-    /// Açılışta bağlantı kurulamazsa giderek artan aralıklarla yeniden dener.
-    /// İlk başarılı bağlantıda durur. Tek seferlik — çığ etkisi önlenir.
-    private func startRetryLoop() {
+    /// Hata olunca giderek artan aralıklarla yeniden dener; ilk başarıda durur.
+    private func startRetryLoopIfNeeded() {
+        guard retryTask == nil else { return }
         retryTask = Task { [weak self] in
-            for delay in [10.0, 20.0, 30.0, 60.0, 120.0] {
+            for delay in [30.0, 60.0, 120.0, 300.0] {
                 try? await Task.sleep(for: .seconds(delay))
-                guard let self, !self.isConnected else { return }
+                guard let self, !Task.isCancelled, self.fetchState != .ok else { return }
                 self.fetchFromAPI()
             }
             self?.retryTask = nil
         }
     }
 
-    /// Menü çubuğundaki veri hâlâ güvenilir mi? Hiç veri yoksa ya da uzun süredir
-    /// güncellenemediyse eski sayıyı taze gibi göstermeyiz.
-    private var hasFreshData: Bool {
-        guard rateLimits != nil, let updated = lastUpdated else { return false }
-        return Date().timeIntervalSince(updated) < AppConstants.staleDataInterval
+    private static func describe(_ error: Error) -> String {
+        switch error {
+        case ClaudeAPIService.APIError.httpError(let code): return "claude.ai hata verdi (kod \(code))."
+        case is UsageParser.ParseError, is DecodingError: return "claude.ai'nin cevabı okunamadı."
+        default: return "Bağlantı kurulamadı."
+        }
     }
 
-    /// Menü çubuğundaki sayı (seçili kota). Veri yoksa `nil` → "–".
+    // MARK: - Ekran için hesaplanan değerler
+
+    /// Son başarılı veri hâlâ güvenilir mi? Uzun süredir güncellenemediyse eski sayıyı
+    /// taze gibi göstermeyiz.
+    var hasFreshData: Bool {
+        guard snapshot != nil, let lastSuccess else { return false }
+        return Date().timeIntervalSince(lastSuccess) < AppConstants.staleDataInterval
+    }
+
+    /// Menü çubuğundaki sayının gösterdiği limit.
+    /// Otomatik: oturum limiti varsa o, yoksa genel haftalık.
+    var menuBarLimit: UsageLimit? {
+        guard let snapshot else { return nil }
+        if menuBarSelection == autoMenuBarLimit {
+            return snapshot.session ?? snapshot.weeklyAll
+        }
+        return snapshot.limit(id: menuBarSelection)
+    }
+
+    /// Menü çubuğundaki sayı. `nil` → "–".
     var menuBarPercentage: Int? {
-        guard hasFreshData else { return nil }
-        return rateLimits?.quota(for: selectedQuota).usedPercentage
+        hasFreshData ? menuBarLimit?.percentage : nil
     }
 
     /// Menü çubuğundaki kutu: her zaman genel haftalık kota.
     var menuBarWeeklyPercentage: Int? {
-        guard hasFreshData else { return nil }
-        return rateLimits?.allModels.usedPercentage
-    }
-
-    func setSelectedQuota(_ type: QuotaType) {
-        selectedQuota = type
-        UserDefaults.standard.set(type.rawValue, forKey: SettingsKeys.selectedQuota)
-    }
-
-    func loadCostData() {
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let summary = self?.tokenService.calculateUsageSummary()
-            DispatchQueue.main.async {
-                self?.tokenSummary = summary
-            }
-        }
+        hasFreshData ? snapshot?.weeklyAll?.percentage : nil
     }
 
     static func todayString() -> String {
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd"
         return f.string(from: Date())
-    }
-}
-
-private extension Double {
-    var nonZero: Double? {
-        self > 0 ? self : nil
     }
 }

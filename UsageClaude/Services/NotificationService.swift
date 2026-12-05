@@ -1,47 +1,64 @@
 import Foundation
 import UserNotifications
 
+/// Eşik aşılınca macOS bildirimi gönderir.
+/// Her uyarı her sıfırlanma penceresinde bir kez öter: anahtar = limit + eşik + `resets_at`.
+/// Böylece plan değişimi ya da uygulamanın yeniden açılması sahte alarm üretmez.
 final class NotificationService {
-    private var lastNotifiedWarning: Set<QuotaType> = []
-    private var lastNotifiedCritical: Set<QuotaType> = []
+    private let defaults: UserDefaults
+    private let send: (_ title: String, _ body: String, _ identifier: String) -> Void
+
+    init(defaults: UserDefaults = .standard,
+         send: ((String, String, String) -> Void)? = nil) {
+        self.defaults = defaults
+        self.send = send ?? NotificationService.deliver
+    }
 
     func requestPermission() {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
-    func checkThresholds(for data: RateLimitsData) {
-        guard UserDefaults.standard.bool(forKey: SettingsKeys.alertsEnabled) else { return }
-        let warningThreshold = UserDefaults.standard.integer(forKey: SettingsKeys.warningThreshold).nonZero ?? AppConstants.warningThreshold
-        let criticalThreshold = UserDefaults.standard.integer(forKey: SettingsKeys.criticalThreshold).nonZero ?? AppConstants.criticalThreshold
+    func check(_ snapshot: UsageSnapshot) {
+        // Ayar hiç değiştirilmediyse bildirimler açık sayılır.
+        guard defaults.object(forKey: SettingsKeys.alertsEnabled) as? Bool ?? true else { return }
+        let warning = positive(defaults.integer(forKey: SettingsKeys.warningThreshold)) ?? AppConstants.warningThreshold
+        let critical = positive(defaults.integer(forKey: SettingsKeys.criticalThreshold)) ?? AppConstants.criticalThreshold
 
-        for type in QuotaType.allCases {
-            let pct = data.quota(for: type).usedPercentage
-            if pct >= criticalThreshold && !lastNotifiedCritical.contains(type) {
-                sendNotification(title: "Usage Critical: \(type.displayName)", body: "\(pct)% used. Consider slowing down.", identifier: "critical-\(type.rawValue)")
-                lastNotifiedCritical.insert(type)
-            } else if pct >= warningThreshold && !lastNotifiedWarning.contains(type) {
-                sendNotification(title: "Usage Warning: \(type.displayName)", body: "\(pct)% used. Approaching limit.", identifier: "warning-\(type.rawValue)")
-                lastNotifiedWarning.insert(type)
-            }
-            if pct < warningThreshold {
-                lastNotifiedWarning.remove(type)
-                lastNotifiedCritical.remove(type)
+        var sent = Set(defaults.stringArray(forKey: SettingsKeys.sentNotifications) ?? [])
+
+        for limit in snapshot.limits {
+            let window = limit.resetsAt.map { String(Int($0.timeIntervalSince1970)) } ?? "?"
+            if limit.percentage >= critical {
+                let key = "\(limit.id)|critical|\(window)"
+                if sent.insert(key).inserted {
+                    send("Limit kritik: \(limit.title)", "%\(limit.percentage) kullanıldı. Yavaşlamak iyi olabilir.", key)
+                }
+            } else if limit.percentage >= warning {
+                let key = "\(limit.id)|warning|\(window)"
+                if sent.insert(key).inserted {
+                    send("Limit uyarısı: \(limit.title)", "%\(limit.percentage) kullanıldı.", key)
+                }
             }
         }
+
+        if let credits = snapshot.credits, credits.needsAttention {
+            let key = "credits|\(credits.isEnabled)|\(credits.usedMinor > 0)"
+            if sent.insert(key).inserted {
+                send("Ek kullanım kredisi", credits.isEnabled ? "Ek kullanım kredisi açık." : "Ek kullanım kredisinden harcama yapıldı.", key)
+            }
+        }
+
+        // Liste sonsuza büyümesin.
+        defaults.set(Array(sent.sorted().suffix(200)), forKey: SettingsKeys.sentNotifications)
     }
 
-    private func sendNotification(title: String, body: String, identifier: String) {
+    private func positive(_ value: Int) -> Int? { value > 0 ? value : nil }
+
+    private static func deliver(title: String, body: String, identifier: String) {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.sound = .default
-        let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
-        UNUserNotificationCenter.current().add(request)
-    }
-}
-
-private extension Int {
-    var nonZero: Int? {
-        self > 0 ? self : nil
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
     }
 }
