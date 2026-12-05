@@ -4,6 +4,8 @@ enum AppConstants {
     static let historyDirectoryPath = "\(NSHomeDirectory())/Library/Application Support/UsageClaude"
     /// Haftalık geçmiş (günün en yüksek genel haftalık yüzdesi).
     static let weeklyHistoryPath = "\(historyDirectoryPath)/weekly_history.json"
+    /// Bu haftanın zaman damgalı ölçümleri ("bu hafta + ideal çizgi" grafiği).
+    static let weeklySamplesPath = "\(historyDirectoryPath)/weekly_samples.json"
     /// Eski geçmiş dosyası: açılışta bir kez yeni dosyaya katılır.
     static let legacyHistoryPath = "\(historyDirectoryPath)/usage_history.json"
     /// claude.ai'nin son ham cevabı (teşhis için).

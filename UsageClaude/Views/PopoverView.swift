@@ -38,7 +38,7 @@ struct PopoverView: View {
                 .opacity(viewModel.hasFreshData ? 1 : 0.5)
 
                 Divider().padding(.vertical, 8)
-                UsageChartView(history: viewModel.weeklyHistory)
+                UsageChartView(chart: viewModel.weekChart)
 
                 if let credits = snapshot.credits {
                     Divider().padding(.vertical, 8)
