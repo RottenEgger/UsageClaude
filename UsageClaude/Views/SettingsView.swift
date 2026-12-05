@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
 
     @AppStorage(SettingsKeys.alertsEnabled) private var alertsEnabled: Bool = true
+    @AppStorage(SettingsKeys.paceAlertEnabled) private var paceAlertEnabled: Bool = true
     @AppStorage(SettingsKeys.warningThreshold) private var warningThreshold: Int = AppConstants.warningThreshold
     @AppStorage(SettingsKeys.criticalThreshold) private var criticalThreshold: Int = AppConstants.criticalThreshold
     @AppStorage(SettingsKeys.refreshInterval) private var refreshInterval: Double = AppConstants.defaultRefreshInterval
@@ -82,6 +83,16 @@ struct SettingsView: View {
                                 .labelsHidden()
                         }
                     }
+                    Divider().padding(.horizontal, 12)
+                    settingsRow(label: "Tempo uyarısı") {
+                        Toggle("", isOn: $paceAlertEnabled).labelsHidden()
+                    }
+                    Text("Bu hızla haftalık limit sıfırlanmadan önce dolacaksa haber verir. Tempo düzelip yeniden bozulursa tekrar söyler; en çok günde bir.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 10)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(.bottom, 16)

@@ -2,6 +2,21 @@
 
 En yeni kayıt en üstte.
 
+## 2026-12-05 — Tempo bildirimi
+- **Soru:** "Bu hızla limit sıfırlanmadan önce dolacak" diye haber versin (Fable'ın "sonra" listesi).
+- **Kime soruldu:** Fable'a ayrıca sorulmadı; Opus tasarladı, Barış istedi.
+- **Karar (uyarı yorgunluğuna karşı sıkı kurallar):**
+  - Yalnız haftalık limitler; haftanın en az çeyreği geçmiş olmalı (ekrandaki tempo %10'dan başlıyor,
+    bildirim daha temkinli); limit sıfırlanmadan en az 12 saat önce dolacak olmalı.
+  - Kullanım uyarı eşiğini aştıysa tempo uyarısı ötmez (eşik uyarısı yeterli).
+  - Sıklık (Barış: "haftada bir az değil mi?"): histerezis. Öttükten sonra susar; tempo güvenli bölgeye
+    (bu hızla hafta sonunda %100'ün altı) dönünce yeniden kurulur; kurulsa bile en çok günde bir öter.
+    Uyarı sınırı ile güvenli bölge arasında (sıfırlanmadan az önce dolmak) ne öter ne kurulur.
+  - Ayarlarda ayrı "Tempo uyarısı" düğmesi (varsayılan açık).
+  - Ek düzeltme: "bu hafta zaten öttü" anahtarı sıfırlanma anını saniyesiyle kullanıyordu; claude.ai bu anı
+    küçük farklarla gönderdiği için aynı uyarı iki kez ötebilirdi. Anahtar en yakın saate yuvarlandı.
+  - Testler gerçek saate bağlıydı (test verisinin sıfırlanma anı Ocak 2027); sabit "şimdi" verildi.
+
 ## 2026-12-05 — Grafik: "bu hafta + ideal çizgi"
 - **Soru:** "Son 7 gün" çubuk grafiği yerine Fable'ın "sonra" listesindeki "bu haftanın çizgisi + ideal köşegen".
 - **Kime soruldu:** Fable'a ayrıca sorulmadı (fikir ilk danışmadan); Opus tasarladı, Barış istedi.

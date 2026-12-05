@@ -18,6 +18,12 @@ enum AppConstants {
     /// Bildirim eşikleri (ayarlardan değiştirilebilir).
     static let warningThreshold: Int = 80
     static let criticalThreshold: Int = 95
+    /// Tempo uyarısı: haftanın en az bu kadarı geçmeden ötmez (erken tahmin oynak).
+    static let paceAlertMinimumElapsed: Double = 0.25
+    /// Tempo uyarısı: limit sıfırlanmadan en az bu kadar önce dolacaksa öter.
+    static let paceAlertMinimumMargin: TimeInterval = 12 * 3600
+    /// Tempo uyarısı yeniden kurulsa bile iki uyarı arasında en az bu kadar geçer.
+    static let paceAlertMinimumGap: TimeInterval = 24 * 3600
     /// Renk eşikleri (bildirim eşiklerinden ayrı): bu yüzdeden itibaren sarı / kırmızı.
     static let warningColorThreshold: Int = 50
     static let criticalColorThreshold: Int = 80
@@ -44,6 +50,12 @@ enum SettingsKeys {
     /// Menü çubuğundaki sayı: "auto" ya da bir limitin kimliği (ör. "weekly_scoped:Fable").
     static let menuBarLimit = "menuBarLimit"
     static let alertsEnabled = "alertsEnabled"
+    /// "Bu hızla limit sıfırlanmadan önce dolacak" uyarısı (varsayılan açık).
+    static let paceAlertEnabled = "paceAlertEnabled"
+    /// Tempo uyarısının son öttüğü an (anahtar: limit + hafta).
+    static let paceAlertLastSent = "paceAlertLastSent"
+    /// Öttükten sonra henüz yeniden kurulmamış tempo uyarıları (tempo güvenli bölgeye dönünce kurulur).
+    static let paceAlertDisarmed = "paceAlertDisarmed"
     static let warningThreshold = "warningThreshold"
     static let criticalThreshold = "criticalThreshold"
     static let refreshInterval = "refreshInterval"
