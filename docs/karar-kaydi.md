@@ -2,6 +2,19 @@
 
 En yeni kayıt en üstte.
 
+## 2026-12-05 — Grafik: "bu hafta + ideal çizgi"
+- **Soru:** "Son 7 gün" çubuk grafiği yerine Fable'ın "sonra" listesindeki "bu haftanın çizgisi + ideal köşegen".
+- **Kime soruldu:** Fable'a ayrıca sorulmadı (fikir ilk danışmadan); Opus tasarladı, Barış istedi.
+- **Karar:**
+  - Yatay eksen haftanın penceresi (sıfırlanma − 7 gün → sıfırlanma); kesik çizgi %0→%100 eşit hız.
+  - Günlük tepe değeri yetmiyor: sıfırlanma gününde eski haftanın tepesi kalıyor (5 Aralık: kayıt 97, gerçek 3).
+    Bu yüzden zaman damgalı ölçüm (`weekly_samples.json`): değer değişince, hafta değişince ya da saatte bir;
+    14 gün saklanır. Ölçüm `resetsAt` ile haftasına bağlanır; claude.ai bu anı mikro saniye farkla
+    gönderebildiği için 1 saatten az fark aynı hafta sayılır.
+  - Başlıkta "ideal çizginin N puan altında/üstünde" (±2 puan "ideal çizgide"; 15+ üstünde kırmızı).
+  - `weekly_history.json` (günlük tepe) kayıt olarak yazılmaya devam ediyor, ekranda yok.
+  - İlk hafta çizgide yalnız başlangıç ve şimdiki nokta olur; ölçümler biriktikçe çizgi şekillenir.
+
 ## 2026-12-05 — Panelin yenilenmesi (yeni plan, yeni veri yapısı)
 - **Soru:** Yeni plana geçince simge 0 gösteriyor; claude.ai artık `five_hour` ve `seven_day_sonnet`
   göndermiyor, yerine `limits` listesi geliyor. Panelde neyi güncelleyelim, ekleyelim, kaldıralım?

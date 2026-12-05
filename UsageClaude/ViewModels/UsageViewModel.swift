@@ -15,13 +15,16 @@ final class UsageViewModel {
     private(set) var snapshot: UsageSnapshot?
     private(set) var lastSuccess: Date?
     private(set) var fetchState: FetchState = .loading
-    private(set) var weeklyHistory: [WeeklyHistoryEntry] = []
+    /// Bu haftanın ölçümleri (grafik için).
+    private(set) var weeklySamples: [WeeklySample] = []
     var menuBarSelection: String
 
     private var apiService: ClaudeAPIService?
     private var refreshTask: Task<Void, Never>?
     private var retryTask: Task<Void, Never>?
+    /// Günlük tepe değerleri: artık ekranda yok ama uzun dönem kayıt olarak tutuluyor.
     private let historyService = UsageHistoryService()
+    private let sampleStore = WeeklySampleStore()
     private let notificationService = NotificationService()
 
     private var refreshInterval: TimeInterval {
@@ -41,7 +44,7 @@ final class UsageViewModel {
             historyService.importLegacyHistory(from: AppConstants.legacyHistoryPath)
             UserDefaults.standard.set(true, forKey: SettingsKeys.legacyHistoryImported)
         }
-        weeklyHistory = historyService.last7Days()
+        weeklySamples = sampleStore.load()
         fetchFromAPI()
 
         refreshTask?.cancel()
@@ -91,7 +94,10 @@ final class UsageViewModel {
 
                 if let weekly = data.weeklyAll {
                     self.historyService.record(percentage: weekly.percentage, on: Self.todayString())
-                    self.weeklyHistory = self.historyService.last7Days()
+                    if let resetsAt = weekly.resetsAt {
+                        self.sampleStore.record(percentage: weekly.percentage, resetsAt: resetsAt)
+                        self.weeklySamples = self.sampleStore.load()
+                    }
                 }
                 self.notificationService.check(data)
             } catch ClaudeAPIService.APIError.httpError(let code) where code == 401 || code == 403 {
@@ -134,6 +140,12 @@ final class UsageViewModel {
     var hasFreshData: Bool {
         guard snapshot != nil, let lastSuccess else { return false }
         return Date().timeIntervalSince(lastSuccess) < AppConstants.staleDataInterval
+    }
+
+    /// "Bu hafta + ideal çizgi" grafiği. Sıfırlanma anı bilinmiyorsa çizilemez.
+    var weekChart: WeekChart? {
+        guard let weekly = snapshot?.weeklyAll, let resetsAt = weekly.resetsAt else { return nil }
+        return WeekChart.make(samples: weeklySamples, current: weekly.percentage, resetsAt: resetsAt)
     }
 
     /// Menü çubuğundaki sayının gösterdiği limit.
