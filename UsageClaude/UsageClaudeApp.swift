@@ -21,10 +21,10 @@ struct UsageClaudeApp: App {
                 }
             })
         } label: {
-            MenuBarIcon(
+            Image(nsImage: MenuBarIcon.image(
                 percentage: viewModel.menuBarPercentage,
-                isDanger: viewModel.isDanger
-            )
+                weeklyPercentage: viewModel.menuBarWeeklyPercentage
+            ))
         }
         .menuBarExtraStyle(.window)
 

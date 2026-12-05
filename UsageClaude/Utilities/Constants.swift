@@ -9,6 +9,11 @@ enum AppConstants {
     static let defaultRefreshInterval: TimeInterval = 300
     static let warningThreshold: Int = 80
     static let criticalThreshold: Int = 95
+    /// Renk eşikleri (bildirim eşiklerinden ayrı): bu yüzdeden itibaren sarı / kırmızı.
+    static let warningColorThreshold: Int = 50
+    static let criticalColorThreshold: Int = 80
+    /// Bu kadar süredir veri alınamadıysa menü çubuğu sayı yerine "–" gösterir.
+    static let staleDataInterval: TimeInterval = 30 * 60
     static let maxHistoryDays: Int = 30
     static let defaultMonthlyPrice: Double = 100.0
 
@@ -21,8 +26,8 @@ enum AppConstants {
         static let secondaryText = Color(red: 0.53, green: 0.53, blue: 0.53)
 
         static func forPercentage(_ pct: Int) -> Color {
-            if pct >= 80 { return red }
-            if pct >= 50 { return yellow }
+            if pct >= criticalColorThreshold { return red }
+            if pct >= warningColorThreshold { return yellow }
             return green
         }
     }

@@ -135,12 +135,23 @@ final class UsageViewModel {
         }
     }
 
-    var menuBarPercentage: Int {
-        rateLimits?.quota(for: selectedQuota).usedPercentage ?? 0
+    /// Menü çubuğundaki veri hâlâ güvenilir mi? Hiç veri yoksa ya da uzun süredir
+    /// güncellenemediyse eski sayıyı taze gibi göstermeyiz.
+    private var hasFreshData: Bool {
+        guard rateLimits != nil, let updated = lastUpdated else { return false }
+        return Date().timeIntervalSince(updated) < AppConstants.staleDataInterval
     }
 
-    var isDanger: Bool {
-        menuBarPercentage >= AppConstants.warningThreshold
+    /// Menü çubuğundaki sayı (seçili kota). Veri yoksa `nil` → "–".
+    var menuBarPercentage: Int? {
+        guard hasFreshData else { return nil }
+        return rateLimits?.quota(for: selectedQuota).usedPercentage
+    }
+
+    /// Menü çubuğundaki kutu: her zaman genel haftalık kota.
+    var menuBarWeeklyPercentage: Int? {
+        guard hasFreshData else { return nil }
+        return rateLimits?.allModels.usedPercentage
     }
 
     func setSelectedQuota(_ type: QuotaType) {
