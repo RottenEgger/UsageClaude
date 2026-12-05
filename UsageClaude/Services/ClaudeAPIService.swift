@@ -8,32 +8,15 @@ final class ClaudeAPIService: Sendable {
     private let orgId: String
     private let sessionKey: String
 
-    struct APIUsageResponse: Codable {
-        let fiveHour: UsageBucket?
-        let sevenDay: UsageBucket?
-        let sevenDaySonnet: UsageBucket?
-
-        enum CodingKeys: String, CodingKey {
-            case fiveHour = "five_hour"
-            case sevenDay = "seven_day"
-            case sevenDaySonnet = "seven_day_sonnet"
-        }
-
-        struct UsageBucket: Codable {
-            let utilization: Double?
-            let resetsAt: String?
-
-            enum CodingKeys: String, CodingKey {
-                case utilization
-                case resetsAt = "resets_at"
-            }
-        }
-    }
-
-    private static let cachePath = NSHomeDirectory() + "/.claude/usage-tracker/credentials_cache.json"
+    /// Eski düz dosya önbelleği. Artık kullanılmıyor: açılışta Keychain'e taşınıp silinir.
+    private static let legacyCachePath = NSHomeDirectory() + "/.claude/usage-tracker/credentials_cache.json"
+    /// Keychain'deki kaydımız. Kaydı `/usr/bin/security` aracı oluşturup okuduğu için
+    /// macOS her derlemeden sonra izin sormaz (uygulamanın imzası her derlemede değişiyor).
+    private static let keychainService = "com.barisozturk.UsageClaude"
+    private static let keychainAccount = "claude-session"
 
     init?() {
-        // Try cache first to avoid keychain dialog on every build
+        // Önce kendi Keychain kaydımız: Claude'un şifreli çerezini her seferinde çözmeyelim.
         if let (key, org) = Self.loadCachedCredentials() {
             self.sessionKey = key
             self.orgId = org
@@ -48,24 +31,64 @@ final class ClaudeAPIService: Sendable {
     }
 
     private static func loadCachedCredentials() -> (sessionKey: String, orgId: String)? {
-        guard let data = try? Data(contentsOf: URL(fileURLWithPath: cachePath)),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: String],
+        migrateLegacyCacheIfNeeded()
+        guard let text = readKeychainViaCLI(service: keychainService, account: keychainAccount) else { return nil }
+        return decodeCredentials(Data(text.utf8))
+    }
+
+    private static func decodeCredentials(_ data: Data) -> (sessionKey: String, orgId: String)? {
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: String],
               let key = obj["sessionKey"], let org = obj["orgId"],
               !key.isEmpty, !org.isEmpty else { return nil }
         return (key, org)
     }
 
-    private static func cacheCredentials(sessionKey: String, orgId: String) {
+    /// Eski sürüm anahtarı düz bir JSON dosyasında tutuyordu. Varsa Keychain'e taşı, dosyayı sil.
+    private static func migrateLegacyCacheIfNeeded() {
+        guard let data = FileManager.default.contents(atPath: legacyCachePath) else { return }
+        if let (key, org) = decodeCredentials(data) {
+            guard cacheCredentials(sessionKey: key, orgId: org) else { return }  // yazılamadıysa dosyayı silme
+        }
+        try? FileManager.default.removeItem(atPath: legacyCachePath)
+    }
+
+    @discardableResult
+    private static func cacheCredentials(sessionKey: String, orgId: String) -> Bool {
         let obj: [String: String] = ["sessionKey": sessionKey, "orgId": orgId]
-        guard let data = try? JSONSerialization.data(withJSONObject: obj) else { return }
-        try? data.write(to: URL(fileURLWithPath: cachePath))
+        guard let data = try? JSONSerialization.data(withJSONObject: obj) else { return false }
+        // Değer komut satırında görünmesin diye `security -i` ile standart girdiden veriyoruz;
+        // -X: değer onaltılık (hex) olarak, böylece tırnak/boşluk sorunu da olmaz.
+        let hex = data.map { String(format: "%02x", $0) }.joined()
+        let command = "add-generic-password -U -s \(keychainService) -a \(keychainAccount) -X \(hex)\n"
+        runSecurity(arguments: ["-i"], input: command)
+        // `security -i` hata olsa da 0 dönebiliyor; yazıldığını geri okuyarak doğrula.
+        guard let text = readKeychainViaCLI(service: keychainService, account: keychainAccount),
+              let saved = decodeCredentials(Data(text.utf8)) else { return false }
+        return saved.sessionKey == sessionKey && saved.orgId == orgId
     }
 
     static func clearCache() {
-        try? FileManager.default.removeItem(atPath: cachePath)
+        runSecurity(arguments: ["delete-generic-password", "-s", keychainService, "-a", keychainAccount], input: nil)
+        try? FileManager.default.removeItem(atPath: legacyCachePath)
     }
 
-    func fetchUsage() async throws -> RateLimitsData {
+    @discardableResult
+    private static func runSecurity(arguments: [String], input: String?) -> Int32 {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
+        process.arguments = arguments
+        process.standardOutput = Pipe()
+        process.standardError = Pipe()
+        let stdin = Pipe()
+        process.standardInput = stdin
+        do { try process.run() } catch { return -1 }
+        if let input { stdin.fileHandleForWriting.write(Data(input.utf8)) }
+        try? stdin.fileHandleForWriting.close()
+        process.waitUntilExit()
+        return process.terminationStatus
+    }
+
+    func fetchUsage() async throws -> UsageSnapshot {
         let url = URL(string: "https://claude.ai/api/organizations/\(orgId)/usage")!
         var request = URLRequest(url: url)
         request.setValue("sessionKey=\(sessionKey)", forHTTPHeaderField: "Cookie")
@@ -87,67 +110,12 @@ final class ClaudeAPIService: Sendable {
             throw APIError.httpError(code)
         }
 
-        let apiResponse = try JSONDecoder().decode(APIUsageResponse.self, from: data)
-        return Self.convert(apiResponse)
-    }
+        // Son ham cevabı sakla: biçim bir gün yine değişirse teşhis dakikalar sürer.
+        // (Kimlik bilgisi içermez; yalnız kullanım verisi.)
+        try? FileManager.default.createDirectory(atPath: AppConstants.historyDirectoryPath, withIntermediateDirectories: true)
+        try? data.write(to: URL(fileURLWithPath: AppConstants.lastResponsePath))
 
-    // MARK: - Conversion
-
-    private static func convert(_ api: APIUsageResponse) -> RateLimitsData {
-        let now = Date().timeIntervalSince1970
-
-        let currentSession = makeQuota(
-            from: api.fiveHour,
-            fallbackPct: 0
-        )
-        let allModels = makeQuota(
-            from: api.sevenDay,
-            fallbackPct: 0
-        )
-        let sonnetOnly = makeQuota(
-            from: api.sevenDaySonnet,
-            fallbackPct: Int(api.sevenDay?.utilization ?? 0.0)
-        )
-
-        return RateLimitsData(
-            currentSession: currentSession,
-            allModels: allModels,
-            sonnetOnly: sonnetOnly,
-            updatedAt: now
-        )
-    }
-
-    private static func makeQuota(from bucket: APIUsageResponse.UsageBucket?, fallbackPct: Int) -> QuotaInfo {
-        guard let bucket = bucket else {
-            return QuotaInfo(usedPercentage: fallbackPct, resetsAt: "unknown", resetsAtEpoch: 0)
-        }
-
-        let pct = Int(bucket.utilization ?? 0)
-
-        // Parse ISO8601 date
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let resetDate = bucket.resetsAt.flatMap { formatter.date(from: $0) }
-        let epoch = resetDate?.timeIntervalSince1970 ?? 0
-
-        // Format reset time
-        let resetsAt: String
-        if let resetDate = resetDate {
-            let diff = resetDate.timeIntervalSinceNow
-            if diff < 86400 { // less than 24 hours
-                let hours = Int(diff) / 3600
-                let mins = (Int(diff) % 3600) / 60
-                resetsAt = "in \(hours)h \(mins)m"
-            } else {
-                let df = DateFormatter()
-                df.dateFormat = "EEE h:mm a"
-                resetsAt = df.string(from: resetDate)
-            }
-        } else {
-            resetsAt = "unknown"
-        }
-
-        return QuotaInfo(usedPercentage: pct, resetsAt: resetsAt, resetsAtEpoch: epoch)
+        return try UsageParser.parse(data)
     }
 
     // MARK: - Credential Extraction

@@ -7,8 +7,7 @@ final class UsageHistoryServiceTests: XCTestCase {
 
     override func setUp() {
         tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try! FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        service = UsageHistoryService(directoryPath: tempDir.path)
+        service = UsageHistoryService(filePath: tempDir.appendingPathComponent("weekly.json").path)
     }
 
     override func tearDown() {
@@ -16,26 +15,42 @@ final class UsageHistoryServiceTests: XCTestCase {
     }
 
     func testRecordAndLoad() {
-        let snapshot = DailyUsageSnapshot(date: "2026-03-24", currentSession: 42, allModels: 25, sonnetOnly: 14)
-        service.record(snapshot)
-        let history = service.loadHistory()
-        XCTAssertEqual(history.count, 1)
-        XCTAssertEqual(history.first?.allModels, 25)
+        service.record(percentage: 25, on: "2026-12-05")
+        XCTAssertEqual(service.loadHistory(), [WeeklyHistoryEntry(date: "2026-12-05", percentage: 25)])
     }
 
-    func testDuplicateDateOverwrites() {
-        service.record(DailyUsageSnapshot(date: "2026-03-24", currentSession: 10, allModels: 20, sonnetOnly: 5))
-        service.record(DailyUsageSnapshot(date: "2026-03-24", currentSession: 50, allModels: 60, sonnetOnly: 30))
-        let history = service.loadHistory()
-        XCTAssertEqual(history.count, 1)
-        XCTAssertEqual(history.first?.allModels, 60)
+    func testSameDayKeepsPeak() {
+        service.record(percentage: 60, on: "2026-12-05")
+        service.record(percentage: 10, on: "2026-12-05")  // hafta sıfırlandı
+        XCTAssertEqual(service.loadHistory().first?.percentage, 60)
     }
 
     func testTrimOldEntries() {
         for i in 1...40 {
-            service.record(DailyUsageSnapshot(date: "2026-01-\(String(format: "%02d", min(i, 31)))", currentSession: i, allModels: i, sonnetOnly: i))
+            service.record(percentage: i, on: String(format: "2026-%02d-%02d", (i - 1) / 28 + 1, (i - 1) % 28 + 1))
         }
-        let history = service.loadHistory()
-        XCTAssertLessThanOrEqual(history.count, 30)
+        XCTAssertEqual(service.loadHistory().count, AppConstants.maxHistoryDays)
+        XCTAssertEqual(service.last7Days().count, 7)
+    }
+
+    func testImportLegacyHistoryKeepsMax() throws {
+        let legacy = tempDir.appendingPathComponent("usage_history.json")
+        let json = #"[{"date":"2026-12-04","current_session":10,"all_models":80,"sonnet_only":5},{"date":"2026-12-05","current_session":0,"all_models":0,"sonnet_only":0}]"#
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        try Data(json.utf8).write(to: legacy)
+        service.record(percentage: 97, on: "2026-12-05")
+
+        service.importLegacyHistory(from: legacy.path)
+        service.importLegacyHistory(from: legacy.path)  // ikinci kez çalışması zararsız
+
+        XCTAssertEqual(service.loadHistory(), [
+            WeeklyHistoryEntry(date: "2026-12-04", percentage: 80),
+            WeeklyHistoryEntry(date: "2026-12-05", percentage: 97),
+        ])
+    }
+
+    func testImportMissingLegacyFileDoesNothing() {
+        service.importLegacyHistory(from: tempDir.appendingPathComponent("yok.json").path)
+        XCTAssertTrue(service.loadHistory().isEmpty)
     }
 }

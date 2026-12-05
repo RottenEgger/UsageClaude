@@ -16,19 +16,19 @@ struct UsageClaudeApp: App {
                 NSApp.activate(ignoringOtherApps: true)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
                     NSApp.windows
-                        .first { $0.identifier?.rawValue == "settings" || $0.title.contains("Settings") }?
+                        .first { $0.identifier?.rawValue == "settings"  }?
                         .makeKeyAndOrderFront(nil)
                 }
             })
         } label: {
-            MenuBarIcon(
+            Image(nsImage: MenuBarIcon.image(
                 percentage: viewModel.menuBarPercentage,
-                isDanger: viewModel.isDanger
-            )
+                weeklyPercentage: viewModel.menuBarWeeklyPercentage
+            ))
         }
         .menuBarExtraStyle(.window)
 
-        Window("UsageClaude Settings", id: "settings") {
+        Window("UsageClaude Ayarları", id: "settings") {
             SettingsView(viewModel: viewModel)
         }
         .windowResizability(.contentSize)

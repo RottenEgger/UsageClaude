@@ -1,101 +1,54 @@
 import Foundation
 
-enum QuotaType: String, CaseIterable, Codable {
-    case currentSession = "current_session"
-    case allModels = "all_models"
-    case sonnetOnly = "sonnet_only"
-
-    var displayName: String {
-        switch self {
-        case .currentSession: return "Current Session"
-        case .allModels: return "All Models"
-        case .sonnetOnly: return "Sonnet Only"
-        }
+/// Tek bir kullanım limiti: "Bu hafta (tüm modeller)", "Fable (haftalık)", "5 saatlik oturum"…
+/// claude.ai hangi limitleri gönderirse o kadar satır olur; arayüz yalnız bu listeyi çizer.
+struct UsageLimit: Identifiable, Equatable {
+    enum Group: Int, Comparable {
+        case session = 0, weekly = 1, other = 2
+        static func < (a: Group, b: Group) -> Bool { a.rawValue < b.rawValue }
     }
 
-    var label: String {
-        switch self {
-        case .currentSession: return "5-hour"
-        case .allModels: return "Weekly"
-        case .sonnetOnly: return "Weekly"
-        }
-    }
-
-    var shortName: String {
-        switch self {
-        case .currentSession: return "Session"
-        case .allModels: return "All Models"
-        case .sonnetOnly: return "Sonnet"
-        }
-    }
-}
-
-struct QuotaInfo: Codable, Equatable {
-    let usedPercentage: Int
-    let resetsAt: String
-    let resetsAtEpoch: TimeInterval
-
-    enum CodingKeys: String, CodingKey {
-        case usedPercentage = "used_percentage"
-        case resetsAt = "resets_at"
-        case resetsAtEpoch = "resets_at_epoch"
-    }
-
-    var resetDate: Date? {
-        guard resetsAtEpoch > 0 else { return nil }
-        return Date(timeIntervalSince1970: resetsAtEpoch)
-    }
-}
-
-struct RateLimitsData: Codable, Equatable {
-    let currentSession: QuotaInfo
-    let allModels: QuotaInfo
-    let sonnetOnly: QuotaInfo
-    let updatedAt: TimeInterval?
-
-    enum CodingKeys: String, CodingKey {
-        case currentSession = "current_session"
-        case allModels = "all_models"
-        case sonnetOnly = "sonnet_only"
-        case updatedAt = "updated_at"
-    }
-
-    func quota(for type: QuotaType) -> QuotaInfo {
-        switch type {
-        case .currentSession: return currentSession
-        case .allModels: return allModels
-        case .sonnetOnly: return sonnetOnly
-        }
-    }
-
-    var lastUpdated: Date? {
-        guard let ts = updatedAt, ts > 0 else { return nil }
-        return Date(timeIntervalSince1970: ts)
-    }
-}
-
-/// Bir 5-saatlik session'ın kaydı — o session içinde görülen en yüksek kullanım yüzdesi tutulur.
-struct SessionRecord: Codable, Identifiable {
-    /// Benzersiz kimlik = resetsAt epoch (her 5-saatlik pencere farklı)
+    /// Kalıcı kimlik (ayar ve geçmiş için): ör. "weekly_all", "weekly_scoped:Fable", "five_hour".
     let id: String
-    /// Bu session'ı ilk gördüğümüz an
-    let startedAt: Date
-    /// O session'da ulaşılan en yüksek yüzde
-    var peakUsage: Int
-    /// Session'ın biteceği zaman
-    let resetsAt: Date
+    let title: String
+    /// 0–100 arası kullanılan yüzde.
+    let percentage: Int
+    let resetsAt: Date?
+    let group: Group
+    /// Ek açıklama, ör. "haftalık limitten payı: en çok %50".
+    let note: String?
+    /// claude.ai'nin `is_active` alanı. Anlamı kesin değil: "kapalı" demek değil, büyük ihtimalle
+    /// o an seni sınırlayan limiti gösteriyor (2026-12-05'te Fable true, genel haftalık false).
+    /// Bu yüzden arayüzde ve bildirimlerde kullanılmıyor.
+    let isActive: Bool
+
+    static let weeklyAllID = "weekly_all"
 }
 
-struct DailyUsageSnapshot: Codable {
-    let date: String
-    let currentSession: Int
-    let allModels: Int
-    let sonnetOnly: Int
+/// Plan limiti dolunca devreye giren ücretli "ek kullanım kredisi".
+struct CreditsInfo: Equatable {
+    let isEnabled: Bool
+    /// Kuruş cinsinden (ör. 9000 = $90,00).
+    let usedMinor: Int
+    let limitMinor: Int?
+    let currency: String
 
-    enum CodingKeys: String, CodingKey {
-        case date
-        case currentSession = "current_session"
-        case allModels = "all_models"
-        case sonnetOnly = "sonnet_only"
-    }
+    /// Barış'ın kuralı: krediler kapalı kalmalı. Açıldıysa ya da harcandıysa dikkat.
+    var needsAttention: Bool { isEnabled || usedMinor > 0 }
+}
+
+/// Bir yenilemede claude.ai'den gelen her şey.
+struct UsageSnapshot: Equatable {
+    let limits: [UsageLimit]
+    let credits: CreditsInfo?
+
+    func limit(id: String) -> UsageLimit? { limits.first { $0.id == id } }
+    var weeklyAll: UsageLimit? { limit(id: UsageLimit.weeklyAllID) }
+    var session: UsageLimit? { limits.first { $0.group == .session } }
+}
+
+/// Haftalık geçmiş grafiği için günün en yüksek değeri.
+struct WeeklyHistoryEntry: Codable, Equatable {
+    let date: String  // "yyyy-MM-dd"
+    let percentage: Int
 }

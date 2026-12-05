@@ -37,5 +37,6 @@ targets:
     dependencies:
       - target: UsageClaude
     settings:
+      GENERATE_INFOPLIST_FILE: YES
       TEST_HOST: "$(BUILT_PRODUCTS_DIR)/UsageClaude.app/Contents/MacOS/UsageClaude"
       BUNDLE_LOADER: "$(TEST_HOST)"

@@ -1,0 +1,45 @@
+# Karar kaydı
+
+En yeni kayıt en üstte.
+
+## 2026-12-05 — Panelin yenilenmesi (yeni plan, yeni veri yapısı)
+- **Soru:** Yeni plana geçince simge 0 gösteriyor; claude.ai artık `five_hour` ve `seven_day_sonnet`
+  göndermiyor, yerine `limits` listesi geliyor. Panelde neyi güncelleyelim, ekleyelim, kaldıralım?
+- **Kime soruldu:** Fable danışma
+- **Cevap özeti:**
+  - Uygulamanın tek işi: "bu hafta ne kadar hakkım kaldı, bu hızla biter mi?"
+  - Panel `limits` listesinden dinamik çizilsin (yoksa eski alanlar); null satırlar gizlenir;
+    "veri yok", "alınamadı (eski veri)" ve "%0" ayrı durumlar. Simgede "Otomatik" mod.
+  - Kalkanlar: maliyet paneli, aylık ücret ayarı, Sonnet satırı, grafik seçicisi, ölü kod.
+    Eklenen: kullanım kredisi satırı (açılırsa kırmızı). Sonra: tempo göstergesi.
+  - Riskler: `five_hour` null geçici olabilir (kodu silme, gizle); yüzde ölçeği 0–1 mi 0–100 mü
+    doğrulanmalı; oturum anahtarı düz dosyada (Keychain'e taşınabilir).
+  - Düzeltme (Opus): statusline betiği ölü değil, Claude Code'un alt satırını çiziyor; kurulu
+    olanına dokunulmaz, yalnız uygulamadaki kullanılmayan dosya izleyici kalkar.
+- **Barış'ın kararı:** "Önce" listesine başla. Sonra ek olarak: eski geçmiş taşınsın (Fable
+  "taşıma" demişti, Barış istedi), tempo göstergesi ve Keychain'e taşıma hemen yapılsın, 5 saatlik
+  oturum veri yokken de panelde "–" olarak görünsün.
+- **Sonradan öğrenilen (ilk sıfırdan farklı değerler, 2026-12-05 20:02):**
+  - Yüzde ölçeği 0–100 (seven_day.utilization 1.0 ↔ limits.percent 1). Claude'un ekranı tamsayı
+    alanı (yukarı yuvarlanmış) gösteriyor; ayrıştırıcı `percent`'i `percent_precise`'a tercih eder.
+  - `is_active` "kapalı" demek değil: Fable true, genel haftalık false çıktı; büyük ihtimalle o an
+    sınırlayan limit. Arayüzde soluklaştırma ve bildirim susturma kaldırıldı.
+  - `five_hour` kullanımdan sonra da null: bu planda (Claude ekranında "Ultra") 5 saatlik limit yok.
+
+## 2026-12-05 — Menü çubuğu simgesi: renk ve haftalık kutu
+- **Soru:** Menü çubuğundaki yüzde renkli görünmüyor; haftalık kullanımı da uzaktan görülecek
+  şekilde nasıl gösterelim? Barış'ın fikri: yüzdenin etrafında, haftalık yüzde kadar çizilen ve
+  doldukça renklenen bir kutu.
+- **Kime soruldu:** Fable danışma
+- **Cevap özeti:**
+  - Kutu 28×18 pt, köşe 5 pt, çizgi 2 pt; üst ortadan saat yönünde çizilir, %100'de kapanır.
+    Haftalık %0'da kutu yok; %1–5 arası en az kısa bir parça çizilir.
+    Okuma kuralı: alt ortayı geçtiyse yarıyı geçtin (sarı), son köşeye girdiyse tehlike (kırmızı).
+  - "%" işareti kalkar, sayı 10 pt bold (rakamları eşit genişlikte).
+  - Sayı kendi kotasına, kutu genel haftalık kotaya göre renklenir: %50 altı nötr (menü çubuğunun
+    kendi yazı rengi), %50–79 sarı, %80+ kırmızı. Yeşil yalnız açılan panelde.
+  - Kutu her zaman genel haftalık kotayı gösterir, sayının hangi kota olduğu ayardan seçilir.
+  - Riskler: renkli simge açık/koyu menü çubuğuna kendiliğinden uymaz → her şey %50 altındayken
+    tek renkli şablon simge, eşik geçilince renkli simge. Sarı açık zeminde soluk kalabilir.
+    Veri yoksa ya da eskiyse sayı yerine "–", kutu yok.
+- **Barış'ın kararı:** Fable'ın önerisi aynen: %50 altı nötr, "%" yok, soluk iz yok.
